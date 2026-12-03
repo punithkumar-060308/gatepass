@@ -26,25 +26,25 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 <main class="app">
   <header class="mast">
     <a class="logo ink" href="../">GatePass</a>
-    <span class="mast-role quiet">Gate Scanner</span>
+    <span class="mast-role quiet">Event Scanner</span>
   </header>
 
   <!-- join -->
   <section id="join" class="stack" hidden>
-    <h1 class="head">Join a gate</h1>
-    <p class="sub">Type the event's gate code from the organiser. No account needed.</p>
+    <h1 class="head">Event Check-In</h1>
+    <p class="sub">Enter the event's check-in code from the organiser. No account needed.</p>
     <form id="joinForm" class="stack" novalidate>
       <label class="field">
-        <span>Gate code</span>
+        <span>Check-in code</span>
         <input class="input code-input" id="code" name="code" autocomplete="off" autocapitalize="characters" spellcheck="false" inputmode="text" maxlength="9" placeholder="••••-••••" aria-describedby="joinErr" required>
       </label>
       <fieldset class="field" style="border:0;margin:0;padding:0">
-        <span>This gate</span>
+        <span>Check-in point</span>
         <div class="chips" id="gateChips">
-          <label class="chip"><input type="radio" name="gate" value="Gate 1" checked><span>Gate 1</span></label>
-          <label class="chip"><input type="radio" name="gate" value="Gate 2"><span>Gate 2</span></label>
-          <label class="chip"><input type="radio" name="gate" value="Gate 3"><span>Gate 3</span></label>
-          <label class="chip"><input type="radio" name="gate" value="Desk"><span>Desk</span></label>
+          <label class="chip"><input type="radio" name="gate" value="Main Entry" checked><span>Main Entry</span></label>
+          <label class="chip"><input type="radio" name="gate" value="Registration Desk"><span>Registration Desk</span></label>
+          <label class="chip"><input type="radio" name="gate" value="Auditorium"><span>Auditorium</span></label>
+          <label class="chip"><input type="radio" name="gate" value="Hall / Room"><span>Hall / Room</span></label>
         </div>
       </fieldset>
       <p class="err" id="joinErr" role="alert" hidden></p>
