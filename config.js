@@ -10,7 +10,7 @@ window.GATEPASS = {
   // emailSignIn: magic link by email (needs the Email provider on; for more than a few emails an hour, custom SMTP).
   // googleSignIn: "Continue with Google" (needs the Google provider set up in Supabase → Authentication → Providers).
   // The hosted copy uses Google only, because its shared Supabase project has email sign-ups switched off.
-  emailSignIn: false,
+  emailSignIn: true,
   googleSignIn: true,
 };
 
