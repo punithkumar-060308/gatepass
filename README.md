@@ -8,12 +8,6 @@
 
 **Host your own copy for free** in five steps (below). No build step, no server, no paid plan.
 
-<p>
-  <img src="screenshots/organiser.png" alt="Organiser dashboard: event poster, registrations, Generate passes, Checked in counter" width="250">
-  <img src="screenshots/pass.png" alt="Attendee pass: gig-poster ticket with a big QR and 'Show this at the gate'" width="250">
-  <img src="screenshots/gate-red.png" alt="Gate scanner showing a repeat scan in red: Already scanned" width="250">
-</p>
-
 ---
 
 ## Features
