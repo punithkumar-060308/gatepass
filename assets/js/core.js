@@ -14,6 +14,10 @@ export const ART = [
   { key: "hack", name: "Hackathon" },
 ];
 export const artUrl = (i, thumb = false) => new URL(`assets/art/${thumb ? "thumb/" : ""}${(ART[i] || ART[0]).key}.jpg`, ROOT).href;
+export const POSTER_BUCKET = "gp-posters";
+export const POSTER_MAX_BYTES = 5 * 1024 * 1024;
+export const POSTER_MIME_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
+export const posterSrc = (ev, thumb = false) => (ev && ev.poster_url) ? ev.poster_url : artUrl(ev?.art ?? 0, thumb);
 export const passUrl = (token) => new URL(`p/#${token}`, ROOT).href;
 export const gateUrl = (code) => new URL(`gate/#${code}`, ROOT).href;
 export const fmtCode = (c = "") => (c.length === 8 ? `${c.slice(0, 4)}-${c.slice(4)}` : c);
@@ -169,6 +173,7 @@ export const I = {
   user: s('<circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20c1.2-3.8 4-5.6 7.5-5.6s6.3 1.8 7.5 5.6"/>'),
   qr: s('<rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><path d="M14 14h2.5v2.5H14zM17.5 17.5H20V20h-2.5zM14 18.5V20M20 14v1.5"/>'),
   camera: s('<path d="M4 8.5A1.5 1.5 0 0 1 5.5 7h2.3l1.4-2h5.6l1.4 2h2.3A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5z"/><circle cx="12" cy="12.8" r="3.4"/>'),
+  upload: s('<path d="M12 15V4M7 9l5-5 5 5M5 19.5h14"/>'),
   // filled, from the comp
   doc: `<svg viewBox="0 0 34 40" aria-hidden="true"><path fill="#1A43B4" d="M4 0h18l12 12v24a4 4 0 0 1-4 4H4a4 4 0 0 1-4-4V4a4 4 0 0 1 4-4z"/><path fill="#F8D5E4" d="M22 0v8a4 4 0 0 0 4 4h8z" opacity=".55"/><path stroke="#fff" stroke-width="3" stroke-linecap="round" d="M8 20h18M8 26h18M8 32h12"/></svg>`,
   ticket: `<svg viewBox="0 0 48 34" aria-hidden="true"><g transform="rotate(-24 24 17)"><path fill="#F8D5E4" d="M6 7h36v6.2a3.8 3.8 0 0 0 0 7.6V27H6v-6.2a3.8 3.8 0 0 0 0-7.6z"/><path fill="#FF2FA2" d="M12.5 10.5h18v13h-18z" opacity=".55"/><path stroke="#FF2FA2" stroke-width="2" stroke-dasharray="2 2.6" d="M34 8.5v17"/></g></svg>`,
@@ -182,8 +187,9 @@ export const I = {
   google: `<svg class="google" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.6-.4-3.5z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3a12 12 0 0 1-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.6-.4-3.5z"/></svg>`,
 };
 
-export function setArt(el, i, thumb = false) {
-  el.style.backgroundImage = `url("${artUrl(i, thumb)}")`;
+export function setArt(el, evOrIndex, thumb = false) {
+  const url = (typeof evOrIndex === "object" && evOrIndex !== null) ? posterSrc(evOrIndex, thumb) : artUrl(evOrIndex, thumb);
+  el.style.backgroundImage = `url("${url}")`;
 }
 
 // One message for a free-tier project that went to sleep.

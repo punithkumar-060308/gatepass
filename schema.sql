@@ -77,9 +77,11 @@ create table if not exists public.gp_events (
   starts_at   timestamptz not null,
   venue       text not null default '' check (char_length(venue) <= 120),
   art         smallint not null default 0 check (art between 0 and 9),
+  poster_url  text not null default '' check (char_length(poster_url) <= 500),
   gate_code   text not null unique default public.gp_new_code() check (gate_code ~ '^[A-HJKMNP-Z2-9]{8}$'),
   created_at  timestamptz not null default now()
 );
+alter table public.gp_events add column if not exists poster_url text not null default '' check (char_length(poster_url) <= 500);
 create index if not exists gp_events_owner_idx on public.gp_events (owner_id, starts_at desc);
 
 create table if not exists public.gp_passes (
@@ -116,8 +118,8 @@ alter table public.gp_scans  enable row level security;
 revoke all on public.gp_events, public.gp_passes, public.gp_scans from anon, authenticated;
 
 grant select, delete on public.gp_events to authenticated;
-grant insert (name, club, starts_at, venue, art) on public.gp_events to authenticated;
-grant update (name, club, starts_at, venue, art) on public.gp_events to authenticated;
+grant insert (name, club, starts_at, venue, art, poster_url) on public.gp_events to authenticated;
+grant update (name, club, starts_at, venue, art, poster_url) on public.gp_events to authenticated;
 
 grant select, delete on public.gp_passes to authenticated;
 grant insert (event_id, name, contact) on public.gp_passes to authenticated;
@@ -164,7 +166,7 @@ set search_path = ''
 as $$
   select json_build_object(
     'name', p.name,
-    'event', json_build_object('name', e.name, 'club', e.club, 'starts_at', e.starts_at, 'venue', e.venue, 'art', e.art),
+    'event', json_build_object('name', e.name, 'club', e.club, 'starts_at', e.starts_at, 'venue', e.venue, 'art', e.art, 'poster_url', e.poster_url),
     'checked_in_at', s.scanned_at,
     'gate', s.gate
   )
@@ -199,7 +201,7 @@ security definer
 set search_path = ''
 as $$
   select json_build_object(
-    'event_id', e.id, 'name', e.name, 'club', e.club, 'starts_at', e.starts_at, 'venue', e.venue, 'art', e.art,
+    'event_id', e.id, 'name', e.name, 'club', e.club, 'starts_at', e.starts_at, 'venue', e.venue, 'art', e.art, 'poster_url', e.poster_url,
     'counts', public.gp_counts(e.id)
   )
   from public.gp_events e
@@ -403,3 +405,45 @@ begin
   end if;
 end;
 $$;
+
+-- ─────────────────────────────────────────────────────────────── storage (event posters)
+
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('gp-posters', 'gp-posters', true, 5242880, array['image/png', 'image/jpeg', 'image/webp'])
+on conflict (id) do update
+  set public = excluded.public,
+      file_size_limit = excluded.file_size_limit,
+      allowed_mime_types = excluded.allowed_mime_types;
+
+drop policy if exists gp_posters_public_read on storage.objects;
+create policy gp_posters_public_read on storage.objects
+  for select to public
+  using (bucket_id = 'gp-posters');
+
+drop policy if exists gp_posters_owner_insert on storage.objects;
+create policy gp_posters_owner_insert on storage.objects
+  for insert to authenticated
+  with check (
+    bucket_id = 'gp-posters'
+    and (storage.foldername(name))[1] = (select auth.uid()::text)
+  );
+
+drop policy if exists gp_posters_owner_update on storage.objects;
+create policy gp_posters_owner_update on storage.objects
+  for update to authenticated
+  using (
+    bucket_id = 'gp-posters'
+    and (storage.foldername(name))[1] = (select auth.uid()::text)
+  )
+  with check (
+    bucket_id = 'gp-posters'
+    and (storage.foldername(name))[1] = (select auth.uid()::text)
+  );
+
+drop policy if exists gp_posters_owner_delete on storage.objects;
+create policy gp_posters_owner_delete on storage.objects
+  for delete to authenticated
+  using (
+    bucket_id = 'gp-posters'
+    and (storage.foldername(name))[1] = (select auth.uid()::text)
+  );

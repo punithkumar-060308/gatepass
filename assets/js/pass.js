@@ -108,7 +108,9 @@ function render(p) {
       <button class="btn small" type="button" id="copy">${I.link}Copy pass link</button>
     </div>`;
   const t = view.querySelector(".ticket");
-  setArt(view.querySelector(".t-art"), ev.art);
+  const artEl = view.querySelector(".t-art");
+  setArt(artEl, ev);
+  if (ev.poster_url) artEl.style.backgroundPosition = "center center";
   shape(t);
   new ResizeObserver(() => shape(t)).observe(t);
   document.fonts?.ready.then(() => shape(t));

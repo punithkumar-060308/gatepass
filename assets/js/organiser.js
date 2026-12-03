@@ -1,6 +1,7 @@
 // Organiser app: sign in, events, registrations → passes, links, gate code, live counter.
 import {
-  cfg, configured, ART, artUrl, passUrl, gateUrl, fmtCode, fmtWhen, fmtTime, fmtDay, esc, plural,
+  cfg, configured, artUrl, posterSrc, POSTER_BUCKET, POSTER_MAX_BYTES, POSTER_MIME_TYPES,
+  passUrl, gateUrl, fmtCode, fmtWhen, fmtTime, fmtDay, esc, plural,
   store, copyText, toast, download, qrSvg, I, paintIcons, PAUSED_MSG, escT, typo,
 } from "./core.js";
 import { parseTable, analyse, toPasses, toCsv, isEmail, isPhone } from "./csv.js";
@@ -79,11 +80,7 @@ function signInView(errMsg = "") {
   document.title = "GatePass · free QR entry passes for club events";
   view.innerHTML = `
     <section class="signin">
-      <div class="poster hero-poster" id="art">
-        <h1 class="poster-title ink">Free entry passes</h1>
-        <p class="poster-club">For your club's next event</p>
-        <span class="poster-when">Open source · ₹0</span>
-      </div>
+      <img class="hero-poster-img" src="assets/art/hero.jpg" alt="Free entry passes for your next event">
       <div class="stack" style="margin-top:14px">
       <p class="sub" style="font-size:17px;color:var(--blue)">Upload your registrations sheet and everyone gets their own QR pass. At the gate, any phone becomes the scanner. A screenshot of a pass works once.</p>
 
@@ -102,12 +99,10 @@ function signInView(errMsg = "") {
       <button class="row" type="button" id="google" style="min-height:62px;justify-content:center">${I.google}<span>Continue with Google</span></button>` : ""}`}
       <div class="links" style="margin-top:8px">
         <a href="gate/">${I.qr} Gate staff? Join with a code</a>
-        <a href="https://github.com/punithkumar-060308/gatepass" rel="noopener">${I.open} Host your own copy</a>
       </div>
       </div>
     </section>`;
   view.querySelectorAll(".links svg").forEach((s) => { s.style.width = "18px"; s.style.height = "18px"; });
-  view.querySelector("#art").style.backgroundImage = `url("${artUrl(0)}")`;
   const form = view.querySelector("#signin"), err = view.querySelector("#sErr"), btn = view.querySelector("#sendBtn");
   form?.addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -150,7 +145,7 @@ async function listView() {
   document.title = "Your events · GatePass";
   view.innerHTML = `<div class="skeleton" style="height:220px"></div>`;
   const { data, error } = await sb.from("gp_events")
-    .select("id,name,club,starts_at,venue,art,gp_passes(count),gp_scans(count)")
+    .select("id,name,club,starts_at,venue,art,poster_url,gp_passes(count),gp_scans(count)")
     .eq("gp_scans.is_first", true)
     .order("starts_at", { ascending: false });
   if (error) return fail(error);
@@ -160,7 +155,7 @@ async function listView() {
     const past = new Date(e.starts_at).getTime() < now - 12 * 3600e3;
     return `
       <a class="stub" href="#/e/${e.id}" style="${past ? "opacity:.72" : ""}">
-        <span class="stub-art" style="background-image:url('${artUrl(e.art, true)}')"></span>
+        <span class="stub-art" style="background-image:url('${esc(posterSrc(e, true))}')"></span>
         <span class="stub-body">
           <span class="stub-name ink">${escT(e.name)}</span>
           <span class="stub-meta">${esc(fmtWhen(e.starts_at))}${e.venue ? ` · ${esc(e.venue)}` : ""}</span>
@@ -190,8 +185,26 @@ function nextSaturday() {
 const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 const hm = (d) => `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 
+function imageInfo(file) {
+  return new Promise((resolve) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => { URL.revokeObjectURL(url); resolve({ width: img.naturalWidth, height: img.naturalHeight }); };
+    img.onerror = () => { URL.revokeObjectURL(url); resolve(null); };
+    img.src = url;
+  });
+}
+
+function posterExt(file) {
+  if (file.type === "image/png") return "png";
+  if (file.type === "image/webp") return "webp";
+  if (file.type === "image/jpeg") return "jpg";
+  const m = String(file.name || "").toLowerCase().match(/\.(png|jpe?g|webp)$/);
+  return m ? (m[1] === "jpeg" ? "jpg" : m[1]) : "";
+}
+
 async function eventForm(id = null) {
-  let ev = { name: "", club: "", venue: "", art: 0, starts_at: null };
+  let ev = { name: "", club: "", venue: "", art: 0, poster_url: "", starts_at: null };
   if (id) {
     const { data, error } = await sb.from("gp_events").select("*").eq("id", id).maybeSingle();
     if (error) return fail(error);
@@ -212,28 +225,161 @@ async function eventForm(id = null) {
         <label class="field"><span>Time</span><input class="input" type="time" name="time" required value="${hm(when)}"></label>
       </div>
       <label class="field"><span>Venue</span><input class="input" name="venue" maxlength="120" placeholder="e.g. Main Auditorium" value="${esc(ev.venue)}"></label>
-      <fieldset class="field" style="border:0;margin:0;padding:0"><span>Poster art</span>
-        <div class="art-pick">
-          ${ART.map((a, i) => `<label><input type="radio" name="art" value="${i}" ${i === ev.art ? "checked" : ""} aria-label="${a.name}"><img src="${artUrl(i, true)}" alt="" loading="lazy" width="240" height="240"><span class="art-name">${a.name}</span></label>`).join("")}
-        </div>
-      </fieldset>
+      <section class="field poster-section">
+        <span>Event poster</span>
+        <p class="sub poster-sub">Upload your event poster to make your event stand out.</p>
+        <input type="file" id="posterFile" accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp" hidden>
+        <div id="posterDrop" class="poster-drop" tabindex="0" role="button" aria-label="Upload event poster"></div>
+        <p class="err" id="pErr" role="alert" hidden></p>
+      </section>
       <p class="err" id="fErr" role="alert" hidden></p>
       <button class="btn-primary compact" type="submit" id="saveBtn"><span class="label">${id ? "Save changes" : "Create event"}</span><span class="arrow">${I.arrow}</span></button>
     </form>
     </div>`;
-  const form = view.querySelector("#evForm"), err = view.querySelector("#fErr");
+
+  const form = view.querySelector("#evForm"), err = view.querySelector("#fErr"), saveBtn = view.querySelector("#saveBtn");
+  const fileIn = view.querySelector("#posterFile"), drop = view.querySelector("#posterDrop"), pErr = view.querySelector("#pErr");
+
+  let posterUrl = ev.poster_url || "";
+  let posterMeta = posterUrl ? "Saved event poster" : "";
+  let uploading = false;
+
+  function showPosterError(msg) {
+    pErr.textContent = msg;
+    pErr.hidden = !msg;
+  }
+
+  function renderDrop(state = "idle", pct = 0) {
+    drop.classList.toggle("uploading", state === "uploading");
+    drop.classList.toggle("has-poster", !!posterUrl && state !== "uploading");
+    if (state === "uploading") {
+      drop.innerHTML = `
+        <div class="poster-uploading">
+          <div class="spinner" aria-hidden="true"></div>
+          <strong>Uploading poster…</strong>
+          <div class="poster-progress" aria-hidden="true"><i style="width:${pct}%"></i></div>
+          <span class="fine">${pct}%</span>
+        </div>`;
+      return;
+    }
+    if (posterUrl) {
+      drop.innerHTML = `
+        <div class="poster-preview">
+          <img class="poster-preview-img" src="${esc(posterUrl)}" alt="Event poster preview">
+          <div class="poster-preview-bar">
+            <span class="poster-meta">${esc(posterMeta)}</span>
+            <div class="poster-actions">
+              <button class="btn small" type="button" id="replacePoster">Replace image</button>
+              <button class="btn small danger" type="button" id="removePoster">${I.trash}Remove</button>
+            </div>
+          </div>
+        </div>`;
+      drop.querySelector("#replacePoster").addEventListener("click", (e) => { e.stopPropagation(); fileIn.click(); });
+      drop.querySelector("#removePoster").addEventListener("click", (e) => {
+        e.stopPropagation();
+        posterUrl = "";
+        posterMeta = "";
+        fileIn.value = "";
+        showPosterError("");
+        renderDrop("idle");
+      });
+      return;
+    }
+    drop.innerHTML = `
+      <div class="poster-empty">
+        <span class="poster-ico">${I.upload}</span>
+        <strong>Drag &amp; drop your poster here</strong>
+        <span class="fine">PNG, JPG, JPEG or WEBP · max 5 MB</span>
+        <button class="btn small" type="button" id="browsePoster">Browse files</button>
+      </div>`;
+    drop.querySelector("#browsePoster").addEventListener("click", (e) => { e.stopPropagation(); fileIn.click(); });
+  }
+
+  async function handlePosterFile(file) {
+    if (!file || uploading) return;
+    showPosterError("");
+    const ext = posterExt(file);
+    if (!ext || (file.type && !POSTER_MIME_TYPES.has(file.type))) {
+      showPosterError("Unsupported file type. Please upload a PNG, JPG, JPEG, or WEBP image.");
+      return;
+    }
+    if (file.size > POSTER_MAX_BYTES) {
+      showPosterError("Image is too large. Maximum file size is 5 MB.");
+      return;
+    }
+
+    const userId = session?.user?.id || (await sb.auth.getUser()).data?.user?.id;
+    if (!userId) {
+      showPosterError("Please sign in again before uploading a poster.");
+      return;
+    }
+
+    uploading = true;
+    saveBtn.disabled = true;
+    let pct = 18;
+    renderDrop("uploading", pct);
+    const timer = setInterval(() => { pct = Math.min(pct + 14, 88); renderDrop("uploading", pct); }, 180);
+
+    try {
+      const dims = await imageInfo(file);
+      const unique = (crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
+      const path = `${userId}/${unique}.${ext}`;
+      const { error: upErr } = await sb.storage.from(POSTER_BUCKET).upload(path, file, {
+        cacheControl: "3600",
+        contentType: file.type || `image/${ext === "jpg" ? "jpeg" : ext}`,
+        upsert: false,
+      });
+      if (upErr) throw upErr;
+
+      const { data: pub } = sb.storage.from(POSTER_BUCKET).getPublicUrl(path);
+      if (!pub?.publicUrl) throw new Error("Could not generate public poster URL.");
+
+      clearInterval(timer);
+      renderDrop("uploading", 100);
+      posterUrl = pub.publicUrl;
+      posterMeta = dims ? `${file.name} · ${dims.width} × ${dims.height} px` : file.name;
+      renderDrop("ready");
+      toast("Poster uploaded");
+    } catch (upFailure) {
+      clearInterval(timer);
+      renderDrop("idle");
+      showPosterError(upFailure?.message || "Poster upload failed. Please try again.");
+    } finally {
+      uploading = false;
+      saveBtn.disabled = false;
+      fileIn.value = "";
+    }
+  }
+
+  renderDrop("idle");
+  drop.addEventListener("click", (e) => { if (!posterUrl && !uploading && !e.target.closest("button")) fileIn.click(); });
+  drop.addEventListener("keydown", (e) => { if ((e.key === "Enter" || e.key === " ") && !posterUrl && !uploading) { e.preventDefault(); fileIn.click(); } });
+  drop.addEventListener("dragover", (e) => { e.preventDefault(); if (!uploading) drop.classList.add("dragover"); });
+  drop.addEventListener("dragleave", () => drop.classList.remove("dragover"));
+  drop.addEventListener("drop", (e) => {
+    e.preventDefault();
+    drop.classList.remove("dragover");
+    const file = e.dataTransfer?.files?.[0];
+    if (file) handlePosterFile(file);
+  });
+  fileIn.addEventListener("change", () => {
+    const file = fileIn.files?.[0];
+    if (file) handlePosterFile(file);
+  });
+
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
+    if (uploading) return;
     const f = new FormData(form);
     const name = String(f.get("name")).trim();
     const starts = new Date(`${f.get("date")}T${f.get("time") || "18:00"}`);
     if (!name) { err.textContent = "Give the event a name."; err.hidden = false; return form.name.focus(); }
     if (isNaN(starts)) { err.textContent = "Pick a date and time."; err.hidden = false; return; }
-    const row = { name, club: String(f.get("club")).trim(), venue: String(f.get("venue")).trim(), art: Number(f.get("art") || 0), starts_at: starts.toISOString() };
-    const btn = view.querySelector("#saveBtn"); btn.disabled = true;
+    const row = { name, club: String(f.get("club")).trim(), venue: String(f.get("venue")).trim(), art: ev.art || 0, poster_url: posterUrl, starts_at: starts.toISOString() };
+    saveBtn.disabled = true;
     const q = id ? sb.from("gp_events").update(row).eq("id", id).select("id").single() : sb.from("gp_events").insert(row).select("id").single();
     const { data, error } = await q;
-    btn.disabled = false;
+    saveBtn.disabled = false;
     if (error) { err.textContent = error.message; err.hidden = false; return; }
     location.hash = `#/e/${data.id}`;
   });
@@ -275,11 +421,20 @@ async function eventView(id) {
     <a class="backlink" href="#">${I.back}Your events</a>
     <div class="dash">
       <div class="left stack">
+        ${ev.poster_url ? `
+        <div class="poster-custom">
+          <img class="poster-custom-img" src="${esc(ev.poster_url)}" alt="${esc(ev.name)} poster">
+          <div class="poster-custom-cap">
+            <h1 class="poster-custom-title">${escT(ev.name)}</h1>
+            ${ev.club ? `<p class="poster-custom-club">${esc(ev.club)}</p>` : ""}
+            <span class="poster-when">${esc(fmtWhen(ev.starts_at))}${ev.venue ? ` · ${esc(ev.venue)}` : ""}</span>
+          </div>
+        </div>` : `
         <div class="poster" id="poster">
           <h1 class="poster-title ink">${escT(ev.name)}</h1>
           ${ev.club ? `<p class="poster-club">${esc(ev.club)}</p>` : ""}
           <span class="poster-when">${esc(fmtWhen(ev.starts_at))}${ev.venue ? ` · ${esc(ev.venue)}` : ""}</span>
-        </div>
+        </div>`}
         <div id="regSlot" class="stack"></div>
         <div class="stat grain" id="stat"></div>
         <div class="gatebox" id="gatebox"></div>
@@ -295,7 +450,8 @@ async function eventView(id) {
         </div>
       </div>
     </div>`;
-  view.querySelector("#poster").style.backgroundImage = `url("${artUrl(ev.art)}")`;
+  const posterEl = view.querySelector("#poster");
+  if (posterEl) posterEl.style.backgroundImage = `url("${artUrl(ev.art)}")`;
 
   renderReg(state);
   renderStat(state);
