@@ -218,13 +218,13 @@ async function eventForm(id = null) {
     <a class="backlink" href="${id ? `#/e/${id}` : "#"}">${I.back}${id ? "Back to the event" : "Your events"}</a>
     <form id="evForm" class="stack" novalidate>
       <h1 class="head">${id ? "Edit event" : "New event"}</h1>
-      <label class="field"><span>Event name</span><input class="input" name="name" maxlength="80" required placeholder="e.g. Freshers’ Night 2026" value="${esc(ev.name)}"></label>
-      <label class="field"><span>Club</span><input class="input" name="club" maxlength="80" placeholder="e.g. Photography Club" value="${esc(ev.club)}"></label>
+      <label class="field"><span>Event name</span><input class="input" name="name" maxlength="80" required placeholder="Enter event name" value="${esc(ev.name)}"></label>
+      <label class="field"><span>Club</span><input class="input" name="club" maxlength="80" placeholder="Enter club or organiser" value="${esc(ev.club)}"></label>
       <div class="two">
         <label class="field"><span>Date</span><input class="input" type="date" name="date" required value="${ymd(when)}"></label>
         <label class="field"><span>Time</span><input class="input" type="time" name="time" required value="${hm(when)}"></label>
       </div>
-      <label class="field"><span>Venue</span><input class="input" name="venue" maxlength="120" placeholder="e.g. Main Auditorium" value="${esc(ev.venue)}"></label>
+      <label class="field"><span>Venue</span><input class="input" name="venue" maxlength="120" placeholder="Enter venue" value="${esc(ev.venue)}"></label>
       <section class="field poster-section">
         <span>Event poster</span>
         <p class="sub poster-sub">Upload your event poster to make your event stand out.</p>
