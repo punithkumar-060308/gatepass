@@ -102,7 +102,7 @@ function render(p) {
     <div class="pass-notes">
       <p class="fine">${used
         ? "This pass let someone in already. If that wasn't you, find the organiser at the gate."
-        : "Turn your brightness up at the gate. A screenshot works too, but only once: the first scan lets you in."}</p>
+        : "Turn your brightness up the venue. A screenshot works too, but only once: the first scan lets you in."}</p>
     </div>
     <div class="pass-actions">
       <button class="btn small" type="button" id="copy">${I.link}Copy pass link</button>
