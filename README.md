@@ -1,4 +1,4 @@
-# GatePass
+# QRPass
 
 **Free QR entry passes for college club events.** Upload your registrations sheet and everyone gets their own pass. At the gate, any phone becomes the scanner. The first scan of a pass goes green; every scan after that goes red, on every phone at the gate, with the time and gate of the first scan. So a shared screenshot works once.
 
