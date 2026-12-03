@@ -19,7 +19,7 @@
 ## Features
 
 - Organiser sign-in with Google or email magic links
-- Create and manage events
+- Create and manage events with custom event poster uploads (PNG, JPG, JPEG, WEBP via Supabase Storage)
 - Upload attendee registrations from CSV or paste spreadsheet rows
 - Generate a unique QR pass for every attendee
 - Share passes through WhatsApp, email, or a copied link
@@ -36,7 +36,7 @@
 |---|---|---|
 | **Organiser** | Signs in (Google on the hosted copy; email magic link and/or Google on your own copy), creates the event, uploads the registrations CSV (or pastes rows from Google Sheets). Gets one pass per row and copies or exports every link to send on WhatsApp or email. Watches "Checked in N / total" live. | Yes |
 | **Attendee** | Opens their link and shows the ticket at the gate. A screenshot works too, once. | No |
-| **Gate staff** | Open `/gate/`, type the event's 8-character gate code, pick a gate name and point the camera at passes. "Find by name" covers dead phones. | No |
+| **Gate staff** | Open `/gate/`, enter the event's 8-character check-in code, pick a check-in point (`Main Entry`, `Registration Desk`, `Auditorium`, `Hall / Room`) and point the camera at passes. "Find by name" covers dead phones. | No |
 
 GatePass sends no email or messages itself. Each pass row has WhatsApp / email / copy buttons that open your own app with the message filled in.
 
@@ -92,16 +92,17 @@ Event details, each attendee's name and the one contact column you choose (email
 ## Files
 
 ```
-index.html          organiser app (sign-in, events, passes, gate code, live counter)
+index.html          organiser app (sign-in, events, custom poster upload, passes, check-in code, live counter)
 p/index.html        the attendee's pass, at p/#<token>
-gate/index.html     the gate scanner
+gate/index.html     the event check-in scanner
 config.js           your Supabase URL + anon key (the only file you edit)
-schema.sql          tables, RLS, scan functions (all gp_*)
+schema.sql          tables, RLS, scan functions (all gp_*), and gp-posters storage bucket
+dev.bat             Windows helper to start the local dev server on port 8000
 assets/             css, js modules, fonts, poster art, textures
 vendor/             supabase-js, jsQR, qrcode-generator (see vendor/LICENSES.md)
 ```
 
-Plain HTML, CSS and JavaScript modules. No build step and nothing to install. To run it locally: `python -m http.server 8000` in the repo folder, then open http://localhost:8000 (add `http://localhost:8000/**` to Supabase's Redirect URLs).
+Plain HTML, CSS and JavaScript modules. No build step and nothing to install. To run it locally on Windows, double-click `dev.bat` (or run `python -m http.server 8000` in the repo folder), then open http://localhost:8000 (add `http://localhost:8000/**` to Supabase's Redirect URLs).
 
 ## Licence
 
