@@ -630,7 +630,7 @@ function renderGate(state, showQr = false) {
 function msgFor(state, p) {
   const ev = state.ev;
   const first = p.name.split(" ")[0];
-  return `Hi ${first}! Your pass for ${ev.name} (${fmtWhen(ev.starts_at)}${ev.venue ? `, ${ev.venue}` : ""}):\n${passUrl(p.token)}\nShow the QR at the gate. It works once, so don't share it.`;
+  return `Hi ${first}! Your pass for ${ev.name} (${fmtWhen(ev.starts_at)}${ev.venue ? `, ${ev.venue}` : ""}):\n${passUrl(p.token)}\nShow the QR at entry. It works once, so don't share it.`;
 }
 function sendHref(state, p) {
   const c = p.contact || "";
