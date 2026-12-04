@@ -90,8 +90,12 @@ create table if not exists public.gp_passes (
   token       text not null unique default public.gp_new_token() check (char_length(token) >= 32),
   name        text not null check (char_length(btrim(name)) between 1 and 120),
   contact     text not null default '' check (char_length(contact) <= 160),
+  revoked     boolean not null default false,
+  revoked_at  timestamptz,
   created_at  timestamptz not null default now()
 );
+alter table public.gp_passes add column if not exists revoked boolean not null default false;
+alter table public.gp_passes add column if not exists revoked_at timestamptz;
 create index if not exists gp_passes_event_idx on public.gp_passes (event_id, created_at);
 
 -- Every scan of a known pass. is_first marks the one that let the person in.
@@ -123,7 +127,7 @@ grant update (name, club, starts_at, venue, art, poster_url) on public.gp_events
 
 grant select, delete on public.gp_passes to authenticated;
 grant insert (event_id, name, contact) on public.gp_passes to authenticated;
-grant update (name, contact) on public.gp_passes to authenticated;
+grant update (name, contact, revoked, revoked_at) on public.gp_passes to authenticated;
 
 grant select, delete on public.gp_scans to authenticated;   -- no direct insert: scans go through gp_scan()
 
@@ -166,6 +170,8 @@ set search_path = ''
 as $$
   select json_build_object(
     'name', p.name,
+    'revoked', p.revoked,
+    'revoked_at', p.revoked_at,
     'event', json_build_object('name', e.name, 'club', e.club, 'starts_at', e.starts_at, 'venue', e.venue, 'art', e.art, 'poster_url', e.poster_url),
     'checked_in_at', s.scanned_at,
     'gate', s.gate
@@ -186,7 +192,7 @@ security definer
 set search_path = ''
 as $$
   select json_build_object(
-    'total',   (select count(*) from public.gp_passes where event_id = p_event),
+    'total',   (select count(*) from public.gp_passes where event_id = p_event and not revoked),
     'checked', (select count(*) from public.gp_scans where event_id = p_event and is_first),
     'bounced', (select count(*) from public.gp_scans where event_id = p_event and not is_first)
   );
@@ -268,6 +274,10 @@ begin
   if v_pass.event_id <> v_event then
     return json_build_object('status', 'wrong_event');
   end if;
+  if v_pass.revoked then
+    return json_build_object('status', 'revoked', 'name', v_pass.name, 'revoked_at', v_pass.revoked_at,
+                             'counts', public.gp_counts(v_event));
+  end if;
 
   return public.gp_admit(v_event, v_pass.id, v_pass.name, p_gate, p_device);
 end;
@@ -283,7 +293,7 @@ set search_path = ''
 as $$
   select coalesce(json_agg(r order by r.name), '[]'::json)
   from (
-    select p.id, p.name,
+    select p.id, p.name, p.revoked,
            case when p.contact = '' then ''
                 when position('@' in p.contact) > 0
                   then left(p.contact, 2) || '•••' || substr(p.contact, position('@' in p.contact))
@@ -310,14 +320,20 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_event uuid;
-  v_name  text;
+  v_event      uuid;
+  v_name       text;
+  v_revoked    boolean;
+  v_revoked_at timestamptz;
 begin
-  select e.id, p.name into v_event, v_name
+  select e.id, p.name, p.revoked, p.revoked_at into v_event, v_name, v_revoked, v_revoked_at
   from public.gp_events e join public.gp_passes p on p.event_id = e.id
   where e.gate_code = public.gp_norm_code(p_code) and p.id = p_pass;
   if v_event is null then
     return json_build_object('status', 'unknown');
+  end if;
+  if v_revoked then
+    return json_build_object('status', 'revoked', 'name', v_name, 'revoked_at', v_revoked_at,
+                             'counts', public.gp_counts(v_event));
   end if;
   return public.gp_admit(v_event, p_pass, v_name, p_gate, p_device);
 end;

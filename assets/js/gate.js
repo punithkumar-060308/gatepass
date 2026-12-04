@@ -80,11 +80,17 @@ function showResult(r) {
       verdict("dup", `Already scanned at ${esc(fmtTime(r.first_at))}`,
         `${esc(r.name)} · first scan at ${esc(r.first_gate)}${r.same_device ? " (this phone)" : ""} · ${plural(r.repeats, "repeat")}`);
       break;
+    case "revoked":
+      flash("dup"); sounds.dup();
+      verdict("dup", "Pass revoked",
+        `${esc(r.name)} · This QR pass has been revoked by the organiser. Do not admit.`);
+      break;
     case "wrong_event":
       sounds.warn(); verdict("warn", "Pass for another event", "This QR is an EntryPass pass, but not for this event. Don't let them in on it.");
       break;
     case "unknown":
-      sounds.warn(); verdict("warn", "Not on the list", "This pass isn't in this event's registrations.");
+      flash("dup"); sounds.dup();
+      verdict("dup", "Pass deleted or invalid", "This QR pass has been deleted or is not registered for this event.");
       break;
     case "bad_code":
       sounds.warn(); leave("The organiser changed this gate's code. Ask them for the new one.");
@@ -232,8 +238,8 @@ function openFind() {
       list.innerHTML = rows.length ? rows.map((r) => `
         <li>
           <p class="pl-name">${esc(r.name)}</p>
-          <p class="pl-meta">${esc(r.hint || "no contact")}${r.checked_in_at ? ` · <span style="color:var(--stop);font-weight:700">in at ${esc(fmtTime(r.checked_in_at))} · ${esc(r.gate)}</span>` : ""}</p>
-          <div class="pl-actions"><button class="btn small" type="button" data-id="${r.id}">${r.checked_in_at ? "Check" : "Let in"}</button></div>
+          <p class="pl-meta">${esc(r.hint || "no contact")}${r.revoked ? ` · <span style="color:var(--stop-ink);font-weight:700">Revoked</span>` : r.checked_in_at ? ` · <span style="color:var(--stop);font-weight:700">in at ${esc(fmtTime(r.checked_in_at))} · ${esc(r.gate)}</span>` : ""}</p>
+          <div class="pl-actions"><button class="btn small" type="button" data-id="${r.id}" ${r.revoked ? "disabled" : ""}>${r.revoked ? "Revoked" : r.checked_in_at ? "Check" : "Let in"}</button></div>
         </li>`).join("") : `<li><p class="pl-meta" style="grid-column:1/-1">Nobody by that name in this event.</p></li>`;
     }, 220);
   });

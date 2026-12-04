@@ -407,13 +407,13 @@ async function eventView(id) {
     if (!r.data) { toast("That event isn't yours or was deleted", "x"); location.hash = ""; return; }
     ev = r.data;
     [passes, scans] = await Promise.all([
-      fetchAll("gp_passes", "id,name,contact,token,created_at", id),
+      fetchAll("gp_passes", "id,name,contact,token,revoked,revoked_at,created_at", id),
       fetchAll("gp_scans", "id,pass_id,is_first,gate,scanned_at", id),
     ]);
   } catch (e) { return fail(e); }
 
   passes.sort((a, b) => a.created_at.localeCompare(b.created_at) || a.name.localeCompare(b.name));
-  const state = { ev, passes, first: new Map(), bounced: 0, upload: null, filter: "", shown: 120 };
+  const state = { ev, passes, first: new Map(), bounced: 0, upload: null, filter: "", statusFilter: "all", shown: 120 };
   for (const s of scans) s.is_first ? state.first.set(s.pass_id, s) : state.bounced++;
 
   document.title = `${typo(ev.name)} · EntryPass`;
@@ -440,7 +440,7 @@ async function eventView(id) {
         <div class="gatebox" id="gatebox"></div>
       </div>
       <div class="right stack">
-        <div class="head-row section-gap-m"><h2 class="head">Passes</h2><span class="fine" id="pcount"></span></div>
+        <div class="head-row section-gap-m"><h2 class="head">Manage Participants</h2><span class="fine" id="pcount"></span></div>
         <div id="passTools" class="stack"></div>
         <ul class="passlist" id="plist"></ul>
         <div class="more-row" id="more"></div>
@@ -587,7 +587,7 @@ async function generate(state) {
 
 // ── checked-in counter ──
 function renderStat(state, bump = false) {
-  const total = state.passes.length, checked = state.first.size;
+  const total = state.passes.filter((p) => !p.revoked).length, checked = state.first.size;
   const el = view.querySelector("#stat");
   el.innerHTML = `
     <span class="dot">${I.dotCheck}</span>
@@ -644,63 +644,202 @@ function sendHref(state, p) {
   return null;
 }
 
+function passIdLabel(p) {
+  return String(p.token || p.id || "").slice(0, 8).toUpperCase();
+}
+
 function renderPassTools(state) {
   const el = view.querySelector("#passTools");
-  view.querySelector("#pcount").textContent = state.passes.length ? plural(state.passes.length, "pass", "passes") : "";
+  const activeCount = state.passes.filter((p) => !p.revoked).length;
+  const revokedCount = state.passes.length - activeCount;
+  view.querySelector("#pcount").textContent = state.passes.length
+    ? `${plural(activeCount, "active pass", "active passes")}${revokedCount ? ` · ${revokedCount} revoked` : ""}`
+    : "";
   if (!state.passes.length) {
     el.innerHTML = `<div class="empty"><h3>No passes yet</h3><p class="sub" style="color:var(--blue)">Upload the registrations sheet and each row becomes a pass with its own link.</p></div>`;
     return;
   }
+  const filters = [
+    ["all", "All"],
+    ["active", "Active"],
+    ["revoked", "Revoked"],
+    ["checked", "Checked in"],
+    ["pending", "Not checked in"],
+  ];
   el.innerHTML = `
     <div class="tools">
-      <button class="btn small" type="button" id="cpAll">${I.copy}Copy all links</button>
+      <button class="btn small" type="button" id="cpAll">${I.copy}Copy active links</button>
       <button class="btn small" type="button" id="csv">${I.download}Export CSV</button>
     </div>
     <p class="fine" style="margin:0">EntryPass sends nothing. Send each link yourself on WhatsApp or email; every link opens that person's pass.</p>
-    <div class="search"><span>${I.search}</span><input class="input" id="filter" placeholder="Search names" autocomplete="off" value="${esc(state.filter)}"></div>`;
+    <div class="search"><span>${I.search}</span><input class="input" id="filter" placeholder="Search name, email, or pass ID" autocomplete="off" value="${esc(state.filter)}"></div>
+    <div class="chips" id="statusChips" role="group" aria-label="Filter passes by status">
+      ${filters.map(([val, lbl]) => `<label class="chip chip-sm"><input type="radio" name="pstatus" value="${val}" ${state.statusFilter === val ? "checked" : ""}><span>${lbl}</span></label>`).join("")}
+    </div>`;
   el.querySelector("#cpAll").addEventListener("click", async () => {
-    const text = state.passes.map((p) => `${p.name}: ${passUrl(p.token)}`).join("\n");
-    (await copyText(text)) ? toast(`${plural(state.passes.length, "link")} copied`) : toast("Couldn't copy. Use Export CSV.", "x");
+    const active = state.passes.filter((p) => !p.revoked);
+    if (!active.length) return toast("No active passes to copy", "x");
+    const text = active.map((p) => `${p.name}: ${passUrl(p.token)}`).join("\n");
+    (await copyText(text)) ? toast(`${plural(active.length, "active link")} copied`) : toast("Couldn't copy. Use Export CSV.", "x");
   });
   el.querySelector("#csv").addEventListener("click", () => {
-    const rows = [["name", "contact", "pass_link", "checked_in_at", "gate"]].concat(state.passes.map((p) => {
+    const rows = [["name", "contact", "pass_id", "status", "pass_link", "checked_in_at", "gate", "revoked_at"]].concat(state.passes.map((p) => {
       const s = state.first.get(p.id);
-      return [p.name, p.contact, passUrl(p.token), s ? new Date(s.scanned_at).toISOString() : "", s ? s.gate : ""];
+      return [p.name, p.contact, passIdLabel(p), p.revoked ? "revoked" : "active", passUrl(p.token), s ? new Date(s.scanned_at).toISOString() : "", s ? s.gate : "", p.revoked_at ? new Date(p.revoked_at).toISOString() : ""];
     }));
     const slug = state.ev.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "event";
     download(`${slug}-passes.csv`, toCsv(rows));
   });
   let t;
   el.querySelector("#filter").addEventListener("input", (e) => { clearTimeout(t); t = setTimeout(() => { state.filter = e.target.value; state.shown = 120; renderList(state); }, 120); });
+  el.querySelector("#statusChips").addEventListener("change", (e) => {
+    if (e.target.name !== "pstatus") return;
+    state.statusFilter = e.target.value;
+    state.shown = 120;
+    renderList(state);
+  });
 }
 
 function rowHtml(state, p) {
   const s = state.first.get(p.id);
-  const send = sendHref(state, p);
+  const send = !p.revoked ? sendHref(state, p) : null;
+  const pid = passIdLabel(p);
   return `
-    <li data-id="${p.id}">
-      <p class="pl-name">${esc(p.name)}</p>
-      <p class="pl-meta">${s ? `<span class="in">In ${esc(fmtTime(s.scanned_at))} · ${esc(s.gate)}</span> · ` : ""}${esc(p.contact || "no contact")}</p>
+    <li class="pl-item ${p.revoked ? "is-revoked" : ""}" data-id="${p.id}">
+      <div class="pl-main">
+        <div class="pl-top">
+          <p class="pl-name">${esc(p.name)}</p>
+          <span class="badge ${p.revoked ? "badge-revoked" : "badge-active"}">${p.revoked ? "Revoked" : "Active"}</span>
+          <span class="badge ${s ? "badge-in" : "badge-pending"}">${s ? `Checked in · ${esc(fmtTime(s.scanned_at))} · ${esc(s.gate)}` : "Not checked in"}</span>
+        </div>
+        <p class="pl-meta">${esc(p.contact || "no email / contact")} · <span class="pl-id">Pass ID: ${esc(pid)}</span></p>
+        <div class="pl-manage">
+          ${!p.revoked ? `<button class="btn small danger" type="button" data-revoke="${p.id}">Revoke QR</button>` : ""}
+          <button class="btn small danger" type="button" data-delete="${p.id}">${I.trash}Delete Pass</button>
+        </div>
+      </div>
       <div class="pl-actions">
         ${send ? `<a class="icon-btn" href="${esc(send.href)}" target="_blank" rel="noopener" aria-label="${send.label} ${esc(p.name)} their pass" title="${send.label}">${send.icon}</a>` : ""}
-        <button class="icon-btn" type="button" data-copy="${esc(p.token)}" aria-label="Copy ${esc(p.name)}'s pass link" title="Copy link">${I.copy}</button>
+        ${!p.revoked ? `<button class="icon-btn" type="button" data-copy="${esc(p.token)}" aria-label="Copy ${esc(p.name)}'s pass link" title="Copy link">${I.copy}</button>` : ""}
         <a class="icon-btn" href="${esc(passUrl(p.token))}" target="_blank" rel="noopener" aria-label="Open ${esc(p.name)}'s pass" title="Open pass">${I.open}</a>
       </div>
     </li>`;
 }
 
+function matchesStatus(state, p) {
+  const checked = state.first.has(p.id);
+  switch (state.statusFilter) {
+    case "active": return !p.revoked;
+    case "revoked": return !!p.revoked;
+    case "checked": return checked;
+    case "pending": return !checked;
+    default: return true;
+  }
+}
+
+function confirmDeletePass(state, p) {
+  const scan = state.first.get(p.id);
+  const bg = document.createElement("div");
+  bg.className = "sheet-bg confirm-bg";
+  bg.innerHTML = `
+    <div class="sheet confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="delPassTitle">
+      <div class="sheet-top">
+        <h2 class="head" id="delPassTitle" style="font-size:24px">${scan ? "Delete checked-in pass?" : "Delete QR pass?"}</h2>
+        <button class="icon-btn" type="button" id="closeDel" aria-label="Close">${I.x}</button>
+      </div>
+      <p class="sub">${scan
+        ? `<strong>${esc(p.name)}</strong> already checked in at ${esc(fmtTime(scan.scanned_at))} (${esc(scan.gate)}). Deleting this pass will permanently remove their QR pass and check-in record. Consider revoking it instead if you want to preserve check-in history.`
+        : `Permanently delete the QR pass for <strong>${esc(p.name)}</strong> (${esc(passIdLabel(p))})? Once deleted, this QR code can never be scanned.`}</p>
+      ${scan ? `
+      <label class="confirm-check">
+        <input type="checkbox" id="confirmCheckedIn">
+        <span>I understand this pass is already checked in and want to permanently delete it.</span>
+      </label>` : ""}
+      <p class="err" id="delErr" role="alert" hidden></p>
+      <div class="confirm-actions">
+        <button class="btn small" type="button" id="cancelDel">Cancel</button>
+        <button class="btn small danger" type="button" id="confirmDel" ${scan ? "disabled" : ""}>${I.trash}Delete Pass</button>
+      </div>
+    </div>`;
+  document.body.append(bg);
+
+  const close = () => { bg.remove(); document.removeEventListener("keydown", onKey); };
+  const onKey = (e) => { if (e.key === "Escape") close(); };
+  document.addEventListener("keydown", onKey);
+  bg.addEventListener("click", (e) => { if (e.target === bg) close(); });
+  bg.querySelector("#closeDel").addEventListener("click", close);
+  bg.querySelector("#cancelDel").addEventListener("click", close);
+
+  const confirmBtn = bg.querySelector("#confirmDel");
+  const check = bg.querySelector("#confirmCheckedIn");
+  const errEl = bg.querySelector("#delErr");
+  if (check) check.addEventListener("change", () => { confirmBtn.disabled = !check.checked; });
+
+  confirmBtn.addEventListener("click", async () => {
+    confirmBtn.disabled = true;
+    errEl.hidden = true;
+    const { error } = await sb.from("gp_passes").delete().eq("id", p.id);
+    if (error) {
+      confirmBtn.disabled = check ? !check.checked : false;
+      errEl.textContent = error.message;
+      errEl.hidden = false;
+      return;
+    }
+    state.passes = state.passes.filter((x) => x.id !== p.id);
+    state.first.delete(p.id);
+    close();
+    renderStat(state); renderPassTools(state); renderList(state);
+    toast("Pass deleted");
+  });
+}
+
+async function revokePass(state, p, btn) {
+  btn.disabled = true;
+  const nowIso = new Date().toISOString();
+  const { data, error } = await sb.from("gp_passes")
+    .update({ revoked: true, revoked_at: nowIso })
+    .eq("id", p.id)
+    .select("revoked,revoked_at")
+    .single();
+  if (error) {
+    btn.disabled = false;
+    return toast(error.message, "x");
+  }
+  p.revoked = !!data?.revoked;
+  p.revoked_at = data?.revoked_at || nowIso;
+  renderStat(state); renderPassTools(state); renderList(state);
+  toast(`QR pass revoked for ${p.name}`);
+}
+
 function renderList(state) {
   const ul = view.querySelector("#plist"), more = view.querySelector("#more");
   const f = state.filter.trim().toLowerCase();
-  const list = f ? state.passes.filter((p) => p.name.toLowerCase().includes(f) || (p.contact || "").toLowerCase().includes(f)) : state.passes;
-  ul.innerHTML = list.slice(0, state.shown).map((p) => rowHtml(state, p)).join("") || (state.passes.length ? `<li><p class="pl-meta">Nobody matches “${esc(state.filter)}”.</p></li>` : "");
+  const list = state.passes.filter((p) => {
+    if (!matchesStatus(state, p)) return false;
+    if (!f) return true;
+    return p.name.toLowerCase().includes(f)
+      || (p.contact || "").toLowerCase().includes(f)
+      || passIdLabel(p).toLowerCase().includes(f)
+      || (p.token || "").toLowerCase().includes(f);
+  });
+  ul.innerHTML = list.slice(0, state.shown).map((p) => rowHtml(state, p)).join("") || (state.passes.length ? `<li><p class="pl-meta">Nobody matches the current search or filter.</p></li>` : "");
   ul.style.borderTop = ul.innerHTML ? "" : "0";
   more.innerHTML = list.length > state.shown ? `<button class="btn small" type="button" id="moreBtn">Show ${Math.min(240, list.length - state.shown)} more of ${list.length - state.shown}</button>` : "";
   more.querySelector("#moreBtn")?.addEventListener("click", () => { state.shown += 240; renderList(state); });
   ul.onclick = async (e) => {
-    const b = e.target.closest("[data-copy]");
-    if (!b) return;
-    (await copyText(passUrl(b.dataset.copy))) ? toast("Pass link copied") : toast("Couldn't copy", "x");
+    const cp = e.target.closest("[data-copy]");
+    if (cp) { (await copyText(passUrl(cp.dataset.copy))) ? toast("Pass link copied") : toast("Couldn't copy", "x"); return; }
+    const rv = e.target.closest("[data-revoke]");
+    if (rv) {
+      const p = state.passes.find((x) => x.id === rv.dataset.revoke);
+      if (p && !p.revoked) await revokePass(state, p, rv);
+      return;
+    }
+    const dl = e.target.closest("[data-delete]");
+    if (dl) {
+      const p = state.passes.find((x) => x.id === dl.dataset.delete);
+      if (p) confirmDeletePass(state, p);
+    }
   };
 }
 

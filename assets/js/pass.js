@@ -27,6 +27,7 @@ async function load() {
     return missing("Couldn't load", esc(e.message));
   }
   if (!p) return missing("No pass here", "This pass doesn't exist or the event was deleted. Ask the organiser to resend your link.");
+  if (p.revoked) return missing("Pass revoked", `This pass for <strong>${esc(p.name)}</strong> has been revoked by the organiser and is no longer valid.`);
   render(p);
 }
 
