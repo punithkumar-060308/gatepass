@@ -81,7 +81,7 @@ function showResult(r) {
         `${esc(r.name)} · first scan at ${esc(r.first_gate)}${r.same_device ? " (this phone)" : ""} · ${plural(r.repeats, "repeat")}`);
       break;
     case "wrong_event":
-      sounds.warn(); verdict("warn", "Pass for another event", "This QR is a GatePass pass, but not for this event. Don't let them in on it.");
+      sounds.warn(); verdict("warn", "Pass for another event", "This QR is an EntryPass pass, but not for this event. Don't let them in on it.");
       break;
     case "unknown":
       sounds.warn(); verdict("warn", "Not on the list", "This pass isn't in this event's registrations.");
@@ -114,7 +114,7 @@ async function handleText(text) {
   if (!token) {
     if (text === S.last.text && now - S.last.textSeen < 3000) { S.last.textSeen = now; return; }
     S.last.text = text; S.last.textSeen = now;
-    sounds.warn(); verdict("warn", "Not a GatePass QR", "That code isn't an entry pass.");
+    sounds.warn(); verdict("warn", "Not an EntryPass QR", "That code isn't an entry pass.");
     return;
   }
   // The same pass sitting in front of the camera is one scan, not twenty.
@@ -264,7 +264,7 @@ function showScanner() {
   joinEl.hidden = true; scanEl.hidden = false;
   $("evName").textContent = typo(S.event.name);
   $("gateName").textContent = S.gate;
-  document.title = `${S.gate} · ${typo(S.event.name)} · GatePass`;
+  document.title = `${S.gate} · ${typo(S.event.name)} · EntryPass`;
   setCounts(S.event.counts);
   idle();
   loadStats();
@@ -309,7 +309,7 @@ document.addEventListener("visibilitychange", () => { if (document.visibilitySta
 
 // ── boot ──
 (function boot() {
-  if (!configured) { showJoin("This copy of GatePass has no Supabase project in config.js yet."); return; }
+  if (!configured) { showJoin("This copy of EntryPass has no Supabase project in config.js yet."); return; }
   const fromHash = (location.hash || "").replace(/^#\/?/, "").replace(/[^A-Za-z0-9]/g, "").toUpperCase();
   const saved = store.get("gp.gate");
   if (fromHash.length === 8) {

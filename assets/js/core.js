@@ -1,7 +1,7 @@
-// Shared helpers for every GatePass page.
+// Shared helpers for every EntryPass page.
 import qrcode from "../../vendor/qrcode.mjs";
 
-export const cfg = window.GATEPASS || {};
+export const cfg = window.ENTRYPASS || window.GATEPASS || {};
 export const ROOT = new URL("../../", import.meta.url);            // the site root, wherever it is hosted
 export const configured = !!(cfg.supabaseUrl && cfg.supabaseAnonKey && !/YOUR_|PLACEHOLDER/.test(cfg.supabaseUrl + cfg.supabaseAnonKey));
 

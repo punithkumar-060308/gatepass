@@ -7,7 +7,7 @@ set "URL=http://localhost:%PORT%"
 
 where python >nul 2>&1
 if %errorlevel% equ 0 (
-    echo Starting GatePass dev server at %URL% ...
+    echo Starting EntryPass dev server at %URL% ...
     start "" "%URL%"
     python -m http.server %PORT%
     goto :eof
@@ -15,7 +15,7 @@ if %errorlevel% equ 0 (
 
 where py >nul 2>&1
 if %errorlevel% equ 0 (
-    echo Starting GatePass dev server at %URL% ...
+    echo Starting EntryPass dev server at %URL% ...
     start "" "%URL%"
     py -3 -m http.server %PORT%
     goto :eof

@@ -77,7 +77,7 @@ function fail(e) {
 
 function signInView(errMsg = "") {
   roleEl.textContent = "Organiser";
-  document.title = "GatePass · free QR entry passes for club events";
+  document.title = "EntryPass · QR entry passes for events";
   view.innerHTML = `
     <section class="signin">
       <img class="hero-poster-img" src="assets/art/hero.jpg" alt="Free entry passes for your next event">
@@ -142,7 +142,7 @@ function checkInbox(email) {
 // ─────────────────────────────────────────────── events list
 
 async function listView() {
-  document.title = "Your events · GatePass";
+  document.title = "Your events · EntryPass";
   view.innerHTML = `<div class="skeleton" style="height:220px"></div>`;
   const { data, error } = await sb.from("gp_events")
     .select("id,name,club,starts_at,venue,art,poster_url,gp_passes(count),gp_scans(count)")
@@ -212,7 +212,7 @@ async function eventForm(id = null) {
     ev = data;
   }
   const when = ev.starts_at ? new Date(ev.starts_at) : (() => { const d = nextSaturday(); d.setHours(18, 0, 0, 0); return d; })();
-  document.title = `${id ? "Edit" : "New"} event · GatePass`;
+  document.title = `${id ? "Edit" : "New"} event · EntryPass`;
   view.innerHTML = `
     <div class="narrow">
     <a class="backlink" href="${id ? `#/e/${id}` : "#"}">${I.back}${id ? "Back to the event" : "Your events"}</a>
@@ -416,7 +416,7 @@ async function eventView(id) {
   const state = { ev, passes, first: new Map(), bounced: 0, upload: null, filter: "", shown: 120 };
   for (const s of scans) s.is_first ? state.first.set(s.pass_id, s) : state.bounced++;
 
-  document.title = `${typo(ev.name)} · GatePass`;
+  document.title = `${typo(ev.name)} · EntryPass`;
   view.innerHTML = `
     <a class="backlink" href="#">${I.back}Your events</a>
     <div class="dash">
@@ -546,7 +546,7 @@ function loadRows(state, text, fileName) {
   const rows = parseTable(text);
   if (!rows.length) return toast("That sheet is empty", "x");
   const a = analyse(rows);
-  if (a.body.length > MAX_ROWS) return toast(`That's ${a.body.length} rows. GatePass takes up to ${MAX_ROWS} at a time.`, "x");
+  if (a.body.length > MAX_ROWS) return toast(`That's ${a.body.length} rows. EntryPass takes up to ${MAX_ROWS} at a time.`, "x");
   state.upload = { a, fileName, nameCol: a.name, contactCol: a.contact, open: !a.hasHeader };
   renderReg(state);
 }
@@ -656,7 +656,7 @@ function renderPassTools(state) {
       <button class="btn small" type="button" id="cpAll">${I.copy}Copy all links</button>
       <button class="btn small" type="button" id="csv">${I.download}Export CSV</button>
     </div>
-    <p class="fine" style="margin:0">GatePass sends nothing. Send each link yourself on WhatsApp or email; every link opens that person's pass.</p>
+    <p class="fine" style="margin:0">EntryPass sends nothing. Send each link yourself on WhatsApp or email; every link opens that person's pass.</p>
     <div class="search"><span>${I.search}</span><input class="input" id="filter" placeholder="Search names" autocomplete="off" value="${esc(state.filter)}"></div>`;
   el.querySelector("#cpAll").addEventListener("click", async () => {
     const text = state.passes.map((p) => `${p.name}: ${passUrl(p.token)}`).join("\n");

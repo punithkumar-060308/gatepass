@@ -5,7 +5,7 @@ const view = document.getElementById("view");
 const token = decodeURIComponent((location.hash || "").replace(/^#\/?/, "")).trim();
 
 function missing(title, body) {
-  document.title = "Pass not found · GatePass";
+  document.title = "Pass not found · EntryPass";
   view.innerHTML = `
     <section class="torn">
       <h1>${esc(title)}</h1>
@@ -14,7 +14,7 @@ function missing(title, body) {
 }
 
 async function load() {
-  if (!configured) return missing("Not set up yet", "This copy of GatePass has no Supabase project in <code>config.js</code>.");
+  if (!configured) return missing("Not set up yet", "This copy of EntryPass has no Supabase project in <code>config.js</code>.");
   if (!/^[A-Za-z0-9_-]{32,}$/.test(token)) {
     return missing("No pass here", "This link is incomplete. Open the whole link from your message again, or ask the organiser to resend it.");
   }
@@ -77,7 +77,7 @@ function shape(t) {
 
 function render(p) {
   const ev = p.event;
-  document.title = `${p.name} · ${typo(ev.name)} · GatePass`;
+  document.title = `${p.name} · ${typo(ev.name)} · EntryPass`;
   const used = !!p.checked_in_at;
   view.innerHTML = `
     <div class="ticket-wrap">

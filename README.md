@@ -1,4 +1,4 @@
-# QRPass
+# EntryPass
 
 **Free QR entry passes for college club events.** Upload your registrations sheet and everyone gets their own pass. At the gate, any phone becomes the scanner. The first scan of a pass goes green; every scan after that goes red, on every phone at the gate, with the time and gate of the first scan. So a shared screenshot works once.
 
@@ -32,7 +32,7 @@
 | **Attendee** | Opens their link and shows the ticket at the gate. A screenshot works too, once. | No |
 | **Gate staff** | Open `/gate/`, enter the event's 8-character check-in code, pick a check-in point (`Main Entry`, `Registration Desk`, `Auditorium`, `Hall / Room`) and point the camera at passes. "Find by name" covers dead phones. | No |
 
-GatePass sends no email or messages itself. Each pass row has WhatsApp / email / copy buttons that open your own app with the message filled in.
+EntryPass sends no email or messages itself. Each pass row has WhatsApp / email / copy buttons that open your own app with the message filled in.
 
 ### Why a screenshot only works once
 
@@ -51,7 +51,7 @@ Every pass has a 32-character random token (192 bits), so links can't be guessed
 
 You need a free [Supabase](https://supabase.com) account and a GitHub account (or Netlify / Vercel).
 
-1. **Create a Supabase project.** supabase.com → New project. Any region close to your event location. Save the database password somewhere; GatePass never needs it.
+1. **Create a Supabase project.** supabase.com → New project. Any region close to your event location. Save the database password somewhere; EntryPass never needs it.
 2. **Run the schema.** In the project, open **SQL Editor → New query**, paste the whole of [`schema.sql`](schema.sql), and press **Run**. It creates three tables, their security rules and the scan functions, all prefixed `gp_`. It's safe to run again, and safe in a project that already has other tables.
 3. **Put your keys in `config.js`.** Fork this repo, then edit [`config.js`](config.js): set `supabaseUrl` and `supabaseAnonKey` from **Project Settings → API** (Project URL, and the `anon` `public` key). Pick the organiser sign-in: `emailSignIn: true` for the email magic link (works out of the box on a new project), and `googleSignIn: true` only after you set up Google in **Authentication → Providers**. The hosted copy ships with Google only.
 4. **Publish the site.**
@@ -77,7 +77,7 @@ Open your site, sign in, make an event, and do a test scan with two phones.
 - **Green** = let them in. **Red** = this pass was already used; the screen shows when and where. **Pink** = not a pass for this event.
 - **Torch** and **switch camera** buttons appear on phones that support them.
 - The **magnifier** on the camera window finds a guest by name, for a dead phone or a cracked screen (check ID). The **camera** icon scans a photo of a pass if the live camera won't start.
-- No signal? GatePass never admits offline; the verdict says "No connection" and nobody is marked in.
+- No signal? EntryPass never admits offline; the verdict says "No connection" and nobody is marked in.
 
 ## What's stored
 

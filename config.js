@@ -1,8 +1,8 @@
-// GatePass configuration. This is the only file you edit to host your own copy.
+// EntryPass configuration. This is the only file you edit to host your own copy.
 // Supabase → Project Settings → API: copy the Project URL and the anon / public key.
 // The anon key is meant to be public; Row Level Security in schema.sql protects the data.
 // Never put the service_role key here.
-window.GATEPASS = {
+window.ENTRYPASS = {
   supabaseUrl: "https://sphvegkyofhlkefetsui.supabase.co",
   supabaseAnonKey: "sb_publishable_JHLVxtcMCuoVDFOJTaQ3lw_hLblO-8V",
 
