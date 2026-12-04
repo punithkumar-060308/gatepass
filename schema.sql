@@ -122,6 +122,52 @@ create unique index if not exists gp_scans_first_once on public.gp_scans (pass_i
 create index if not exists gp_scans_event_idx on public.gp_scans (event_id, scanned_at desc);
 create index if not exists gp_scans_pass_idx on public.gp_scans (pass_id);
 
+create table if not exists public.gp_module_claims (
+  id          bigint generated always as identity primary key,
+  event_id    uuid not null references public.gp_events (id) on delete cascade,
+  pass_id     uuid not null references public.gp_passes (id) on delete cascade,
+  module      text not null check (module in ('food', 'refreshments')),
+  item_key    text not null check (char_length(btrim(item_key)) between 1 and 80),
+  quantity    smallint not null default 1 check (quantity between 1 and 20),
+  operator    text not null default '' check (char_length(operator) <= 80),
+  claimed_at  timestamptz not null default now()
+);
+create index if not exists gp_claims_event_idx on public.gp_module_claims (event_id, module, item_key, claimed_at desc);
+create index if not exists gp_claims_pass_idx on public.gp_module_claims (pass_id, module, item_key);
+
+create table if not exists public.gp_volunteers (
+  id          uuid primary key default gen_random_uuid(),
+  event_id    uuid not null references public.gp_events (id) on delete cascade,
+  name        text not null check (char_length(btrim(name)) between 1 and 120),
+  contact     text not null default '' check (char_length(contact) <= 160),
+  role        text not null default 'entry' check (role in ('registration', 'entry', 'food', 'refreshments', 'sessions', 'coordinator')),
+  counter     text not null default '' check (char_length(counter) <= 80),
+  created_at  timestamptz not null default now()
+);
+create index if not exists gp_volunteers_event_idx on public.gp_volunteers (event_id, created_at);
+
+create table if not exists public.gp_sessions (
+  id          uuid primary key default gen_random_uuid(),
+  event_id    uuid not null references public.gp_events (id) on delete cascade,
+  title       text not null check (char_length(btrim(title)) between 1 and 120),
+  location    text not null default '' check (char_length(location) <= 120),
+  starts_at   timestamptz,
+  ends_at     timestamptz,
+  created_at  timestamptz not null default now()
+);
+create index if not exists gp_sessions_event_idx on public.gp_sessions (event_id, starts_at, created_at);
+
+create table if not exists public.gp_session_attendance (
+  id          bigint generated always as identity primary key,
+  event_id    uuid not null references public.gp_events (id) on delete cascade,
+  session_id  uuid not null references public.gp_sessions (id) on delete cascade,
+  pass_id     uuid not null references public.gp_passes (id) on delete cascade,
+  operator    text not null default '' check (char_length(operator) <= 80),
+  checked_at  timestamptz not null default now()
+);
+create unique index if not exists gp_session_att_once on public.gp_session_attendance (session_id, pass_id);
+create index if not exists gp_session_att_event_idx on public.gp_session_attendance (event_id, session_id);
+
 -- ─────────────────────────────────────────────────────────────── privileges + RLS
 
 alter table public.gp_events enable row level security;
@@ -437,53 +483,7 @@ begin
 end;
 $$;
 
--- ─────────────────────────────────────────────────────────────── modular event tables + RLS
-
-create table if not exists public.gp_module_claims (
-  id          bigint generated always as identity primary key,
-  event_id    uuid not null references public.gp_events (id) on delete cascade,
-  pass_id     uuid not null references public.gp_passes (id) on delete cascade,
-  module      text not null check (module in ('food', 'refreshments')),
-  item_key    text not null check (char_length(btrim(item_key)) between 1 and 80),
-  quantity    smallint not null default 1 check (quantity between 1 and 20),
-  operator    text not null default '' check (char_length(operator) <= 80),
-  claimed_at  timestamptz not null default now()
-);
-create index if not exists gp_claims_event_idx on public.gp_module_claims (event_id, module, item_key, claimed_at desc);
-create index if not exists gp_claims_pass_idx on public.gp_module_claims (pass_id, module, item_key);
-
-create table if not exists public.gp_volunteers (
-  id          uuid primary key default gen_random_uuid(),
-  event_id    uuid not null references public.gp_events (id) on delete cascade,
-  name        text not null check (char_length(btrim(name)) between 1 and 120),
-  contact     text not null default '' check (char_length(contact) <= 160),
-  role        text not null default 'entry' check (role in ('registration', 'entry', 'food', 'refreshments', 'sessions', 'coordinator')),
-  counter     text not null default '' check (char_length(counter) <= 80),
-  created_at  timestamptz not null default now()
-);
-create index if not exists gp_volunteers_event_idx on public.gp_volunteers (event_id, created_at);
-
-create table if not exists public.gp_sessions (
-  id          uuid primary key default gen_random_uuid(),
-  event_id    uuid not null references public.gp_events (id) on delete cascade,
-  title       text not null check (char_length(btrim(title)) between 1 and 120),
-  location    text not null default '' check (char_length(location) <= 120),
-  starts_at   timestamptz,
-  ends_at     timestamptz,
-  created_at  timestamptz not null default now()
-);
-create index if not exists gp_sessions_event_idx on public.gp_sessions (event_id, starts_at, created_at);
-
-create table if not exists public.gp_session_attendance (
-  id          bigint generated always as identity primary key,
-  event_id    uuid not null references public.gp_events (id) on delete cascade,
-  session_id  uuid not null references public.gp_sessions (id) on delete cascade,
-  pass_id     uuid not null references public.gp_passes (id) on delete cascade,
-  operator    text not null default '' check (char_length(operator) <= 80),
-  checked_at  timestamptz not null default now()
-);
-create unique index if not exists gp_session_att_once on public.gp_session_attendance (session_id, pass_id);
-create index if not exists gp_session_att_event_idx on public.gp_session_attendance (event_id, session_id);
+-- ─────────────────────────────────────────────────────────────── modular event RLS + grants
 
 alter table public.gp_module_claims      enable row level security;
 alter table public.gp_volunteers         enable row level security;
@@ -736,5 +736,3 @@ create policy gp_posters_owner_delete on storage.objects
     bucket_id = 'gp-posters'
     and (storage.foldername(name))[1] = (select auth.uid()::text)
   );
-
-notify pgrst, 'reload schema';
