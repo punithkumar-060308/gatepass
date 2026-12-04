@@ -5,6 +5,10 @@ import {
   store, copyText, toast, download, qrSvg, I, paintIcons, PAUSED_MSG, escT, typo,
 } from "./core.js";
 import { parseTable, analyse, toPasses, toCsv, isEmail, isPhone } from "./csv.js";
+import {
+  DEFAULT_MODULES, normalizeModules, normalizeConfig, renderModuleSelector,
+  renderOverviewPanel, renderDistributionPanel, renderVolunteersPanel, renderSessionsPanel, renderReportsPanel,
+} from "./modules.js";
 
 const view = document.getElementById("view");
 const roleEl = document.getElementById("role");
@@ -204,13 +208,14 @@ function posterExt(file) {
 }
 
 async function eventForm(id = null) {
-  let ev = { name: "", club: "", venue: "", art: 0, poster_url: "", starts_at: null };
+  let ev = { name: "", club: "", venue: "", art: 0, poster_url: "", enabled_modules: DEFAULT_MODULES, module_config: {}, starts_at: null };
   if (id) {
     const { data, error } = await sb.from("gp_events").select("*").eq("id", id).maybeSingle();
     if (error) return fail(error);
     if (!data) { location.hash = ""; return; }
     ev = data;
   }
+  const selectedModules = normalizeModules(ev);
   const when = ev.starts_at ? new Date(ev.starts_at) : (() => { const d = nextSaturday(); d.setHours(18, 0, 0, 0); return d; })();
   document.title = `${id ? "Edit" : "New"} event · EntryPass`;
   view.innerHTML = `
@@ -225,6 +230,11 @@ async function eventForm(id = null) {
         <label class="field"><span>Time</span><input class="input" type="time" name="time" required value="${hm(when)}"></label>
       </div>
       <label class="field"><span>Venue</span><input class="input" name="venue" maxlength="120" placeholder="Enter venue" value="${esc(ev.venue)}"></label>
+      <section class="field mod-section">
+        <span>Event type &amp; management modules</span>
+        <p class="sub poster-sub">Choose the features you want to enable for this event. You can select multiple modules.</p>
+        <div class="mod-grid" id="modGrid">${renderModuleSelector(selectedModules)}</div>
+      </section>
       <section class="field poster-section">
         <span>Event poster</span>
         <p class="sub poster-sub">Upload your event poster to make your event stand out.</p>
@@ -375,7 +385,18 @@ async function eventForm(id = null) {
     const starts = new Date(`${f.get("date")}T${f.get("time") || "18:00"}`);
     if (!name) { err.textContent = "Give the event a name."; err.hidden = false; return form.name.focus(); }
     if (isNaN(starts)) { err.textContent = "Pick a date and time."; err.hidden = false; return; }
-    const row = { name, club: String(f.get("club")).trim(), venue: String(f.get("venue")).trim(), art: ev.art || 0, poster_url: posterUrl, starts_at: starts.toISOString() };
+    const chosenModules = f.getAll("modules").map(String);
+    if (!chosenModules.length) { err.textContent = "Select at least one management module."; err.hidden = false; return; }
+    const row = {
+      name,
+      club: String(f.get("club")).trim(),
+      venue: String(f.get("venue")).trim(),
+      art: ev.art || 0,
+      poster_url: posterUrl,
+      enabled_modules: chosenModules,
+      module_config: ev.module_config && Object.keys(ev.module_config).length ? ev.module_config : normalizeConfig(ev),
+      starts_at: starts.toISOString(),
+    };
     saveBtn.disabled = true;
     const q = id ? sb.from("gp_events").update(row).eq("id", id).select("id").single() : sb.from("gp_events").insert(row).select("id").single();
     const { data, error } = await q;
@@ -398,23 +419,53 @@ async function fetchAll(table, cols, eventId, extra = (q) => q) {
   return out;
 }
 
+async function fetchAllOptional(table, cols, eventId) {
+  try { return await fetchAll(table, cols, eventId); } catch { return []; }
+}
+
 async function eventView(id) {
   view.innerHTML = `<div class="skeleton" style="height:520px"></div>`;
-  let ev, passes, scans;
+  let ev, passes, scans, claims, volunteers, sessions, sessionAtt;
   try {
     const r = await sb.from("gp_events").select("*").eq("id", id).maybeSingle();
     if (r.error) throw r.error;
     if (!r.data) { toast("That event isn't yours or was deleted", "x"); location.hash = ""; return; }
     ev = r.data;
-    [passes, scans] = await Promise.all([
+    [passes, scans, claims, volunteers, sessions, sessionAtt] = await Promise.all([
       fetchAll("gp_passes", "id,name,contact,token,revoked,revoked_at,created_at", id),
       fetchAll("gp_scans", "id,pass_id,is_first,gate,scanned_at", id),
+      fetchAllOptional("gp_module_claims", "id,pass_id,module,item_key,quantity,operator,claimed_at", id),
+      fetchAllOptional("gp_volunteers", "id,name,contact,role,counter,created_at", id),
+      fetchAllOptional("gp_sessions", "id,title,location,starts_at,ends_at,created_at", id),
+      fetchAllOptional("gp_session_attendance", "id,session_id,pass_id,operator,checked_at", id),
     ]);
   } catch (e) { return fail(e); }
 
   passes.sort((a, b) => a.created_at.localeCompare(b.created_at) || a.name.localeCompare(b.name));
-  const state = { ev, passes, first: new Map(), bounced: 0, upload: null, filter: "", statusFilter: "all", shown: 120 };
+  const enabledModules = normalizeModules(ev);
+  const moduleConfig = normalizeConfig(ev);
+  const state = {
+    ev, passes, claims, volunteers, sessions, sessionAtt,
+    enabledModules, moduleConfig,
+    first: new Map(), bounced: 0, upload: null, filter: "", statusFilter: "all", shown: 120,
+    activeTab: "participants",
+  };
   for (const s of scans) s.is_first ? state.first.set(s.pass_id, s) : state.bounced++;
+
+  const enabledSet = new Set(enabledModules);
+  const tabs = [{ key: "overview", label: "Overview" }];
+  if (enabledSet.has("registration") || enabledSet.has("checkin")) tabs.push({ key: "participants", label: "Participants & QR" });
+  if (enabledSet.has("food")) tabs.push({ key: "food", label: "Food" });
+  if (enabledSet.has("refreshments")) tabs.push({ key: "refreshments", label: "Refreshments" });
+  if (enabledSet.has("volunteers")) tabs.push({ key: "volunteers", label: "Volunteers" });
+  if (enabledSet.has("sessions")) tabs.push({ key: "sessions", label: "Sessions" });
+  tabs.push({ key: "reports", label: "Reports" });
+  if (!tabs.some((t) => t.key === state.activeTab)) state.activeTab = tabs[0].key;
+
+  const saveConfig = async () => {
+    const { error } = await sb.from("gp_events").update({ module_config: state.moduleConfig }).eq("id", ev.id);
+    if (error) toast(error.message, "x");
+  };
 
   document.title = `${typo(ev.name)} · EntryPass`;
   view.innerHTML = `
@@ -440,12 +491,18 @@ async function eventView(id) {
         <div class="gatebox" id="gatebox"></div>
       </div>
       <div class="right stack">
-        <div class="head-row section-gap-m"><h2 class="head">Manage Participants</h2><span class="fine" id="pcount"></span></div>
-        <div id="passTools" class="stack"></div>
-        <ul class="passlist" id="plist"></ul>
-        <div class="more-row" id="more"></div>
+        <nav class="mod-tabs" id="modTabs" aria-label="Event modules">
+          ${tabs.map((t) => `<button type="button" class="mod-tab ${t.key === state.activeTab ? "is-active" : ""}" data-tab="${t.key}">${esc(t.label)}</button>`).join("")}
+        </nav>
+        <div id="tabPanel" class="stack" hidden></div>
+        <div id="participantsView" class="stack">
+          <div class="head-row section-gap-m"><h2 class="head">Manage Participants</h2><span class="fine" id="pcount"></span></div>
+          <div id="passTools" class="stack"></div>
+          <ul class="passlist" id="plist"></ul>
+          <div class="more-row" id="more"></div>
+        </div>
         <div class="danger-zone">
-          <a class="btn small" href="#/e/${id}/edit">Edit details</a>
+          <a class="btn small" href="#/e/${id}/edit">Edit event &amp; modules</a>
           <button class="btn small danger" type="button" id="del">${I.trash}Delete event</button>
         </div>
       </div>
@@ -453,11 +510,35 @@ async function eventView(id) {
   const posterEl = view.querySelector("#poster");
   if (posterEl) posterEl.style.backgroundImage = `url("${artUrl(ev.art)}")`;
 
+  const renderTab = () => {
+    const pView = view.querySelector("#participantsView");
+    const mPanel = view.querySelector("#tabPanel");
+    view.querySelectorAll("#modTabs .mod-tab").forEach((b) => b.classList.toggle("is-active", b.dataset.tab === state.activeTab));
+    if (state.activeTab === "participants") {
+      pView.hidden = false; mPanel.hidden = true;
+      return;
+    }
+    pView.hidden = true; mPanel.hidden = false;
+    if (state.activeTab === "overview") renderOverviewPanel(state, mPanel);
+    else if (state.activeTab === "food") renderDistributionPanel(state, "food", mPanel, sb, saveConfig);
+    else if (state.activeTab === "refreshments") renderDistributionPanel(state, "refreshments", mPanel, sb, saveConfig);
+    else if (state.activeTab === "volunteers") renderVolunteersPanel(state, mPanel, sb);
+    else if (state.activeTab === "sessions") renderSessionsPanel(state, mPanel, sb);
+    else if (state.activeTab === "reports") renderReportsPanel(state, mPanel);
+  };
+  view.querySelector("#modTabs").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-tab]");
+    if (!b) return;
+    state.activeTab = b.dataset.tab;
+    renderTab();
+  });
+
   renderReg(state);
   renderStat(state);
   renderGate(state);
   renderPassTools(state);
   renderList(state);
+  renderTab();
 
   const del = view.querySelector("#del");
   let armed = 0;

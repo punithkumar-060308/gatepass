@@ -543,3 +543,57 @@ label.row:focus-within { outline: 3px solid var(--pink); outline-offset: 3px; }
 /* the only sign-in action wears the primary plate; the G sits on a white disc */
 .gdisc { width: 40px; height: 40px; border-radius: 50%; background: #fff; display: grid; place-items: center; flex: none; }
 .gdisc .google { width: 22px; height: 22px; }
+
+/* ── modular event management ─────────────────────────────────── */
+.mod-section { gap: 8px; }
+.mod-grid { display: grid; grid-template-columns: 1fr; gap: 10px; }
+@media (min-width: 520px) { .mod-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.mod-card { position: relative; cursor: pointer; display: block; }
+.mod-card input { position: absolute; opacity: 0; inset: 0; }
+.mod-box {
+  display: flex; flex-direction: column; gap: 6px; height: 100%; padding: 14px;
+  border-radius: var(--r-row); border: 2px solid var(--blue-line);
+  background: var(--paper-hi); color: var(--ink);
+  transition: border-color .18s var(--ease-out), background-color .18s var(--ease-out), box-shadow .18s var(--ease-out), transform .15s var(--ease-out);
+}
+.mod-card:hover .mod-box { border-color: rgba(34, 211, 238, .48); background: #161F4E; }
+.mod-card input:checked + .mod-box {
+  border-color: var(--pink); background: #19245A;
+  box-shadow: 0 0 0 2px rgba(34, 211, 238, .18), 0 10px 24px rgba(37, 99, 235, .24);
+}
+.mod-card input:focus-visible + .mod-box { outline: 3px solid var(--pink); outline-offset: 2px; }
+.mod-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.mod-ico { width: 34px; height: 34px; border-radius: 9px; background: var(--pink-tint); border: 1px solid var(--blue-line); display: grid; place-items: center; color: var(--pink-ink); }
+.mod-ico svg { width: 18px; height: 18px; }
+.mod-check { width: 22px; height: 22px; border-radius: 50%; border: 1.5px solid var(--blue-line); display: grid; place-items: center; color: transparent; transition: background-color .15s, border-color .15s, color .15s; }
+.mod-check svg { width: 13px; height: 13px; }
+.mod-card input:checked + .mod-box .mod-check { background: var(--pink); border-color: var(--pink); color: #080C22; }
+.mod-name { font: 600 17px/1.15 var(--f-display); text-transform: uppercase; letter-spacing: .01em; color: var(--ink); }
+.mod-desc { font: 500 13.5px/1.35 var(--f-ui); color: var(--blue-soft); }
+
+.mod-tabs { display: flex; flex-wrap: wrap; gap: 6px; padding-bottom: 6px; border-bottom: 1px solid var(--blue-line); }
+.mod-tab {
+  min-height: 38px; padding: 6px 14px; border-radius: 999px;
+  border: 1.5px solid var(--blue-line); background: var(--paper-hi); color: var(--blue-soft);
+  font: 600 14px/1 var(--f-display); letter-spacing: .04em; text-transform: uppercase;
+  transition: background-color .15s, color .15s, border-color .15s;
+}
+.mod-tab:hover { border-color: var(--pink); color: var(--ink); }
+.mod-tab.is-active { background: linear-gradient(135deg, #2563EB 0%, #6D28D9 100%); border-color: transparent; color: #fff; }
+
+.mod-panel { background: var(--pink-tint); border: 1px solid var(--blue-line); border-radius: var(--r-row); padding: 18px; }
+.kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
+.kpi-card { background: var(--paper-hi); border: 1px solid var(--blue-line); border-radius: 10px; padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; }
+.kpi-label { font: 600 12px/1 var(--f-display); letter-spacing: .1em; text-transform: uppercase; color: var(--blue-soft); }
+.kpi-val { font: 700 28px/1 var(--f-display); color: var(--pink-ink); }
+.kpi-note { font: 500 13px/1.25 var(--f-ui); color: var(--blue-soft); }
+.mod-active-list { display: flex; flex-wrap: wrap; gap: 6px; }
+.mod-items { display: flex; flex-direction: column; gap: 8px; }
+.mod-item-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; border-radius: 10px; background: var(--paper-hi); border: 1px solid var(--blue-line); }
+.mod-item-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.mod-item-info strong { font: 600 16px/1.2 var(--f-display); color: var(--ink); }
+.mod-item-right { display: flex; align-items: center; gap: 8px; flex: none; }
+.mod-form { padding-top: 10px; border-top: 1.5px dotted var(--pink); }
+
+.mode-bar { display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; padding: 10px 12px; border-radius: 10px; background: var(--pink-tint); border: 1px solid var(--blue-line); }
+.mode-select { min-height: 42px; font-size: 16px; padding: 8px 36px 8px 12px; }

@@ -99,10 +99,54 @@ function showResult(r) {
   loadStats();
 }
 
+function itemLabelFor(mode, key) {
+  const list = S.event?.module_config?.[mode]?.items || [];
+  return list.find((x) => x.key === key)?.label || key;
+}
+
 async function scanToken(token) {
   S.busy = true;
   try {
-    showResult(await rpc("gp_scan", { p_code: S.code, p_token: token, p_gate: S.gate, p_device: S.device }));
+    if (!S.mode || S.mode === "entry") {
+      showResult(await rpc("gp_scan", { p_code: S.code, p_token: token, p_gate: S.gate, p_device: S.device }));
+      return;
+    }
+    const look = await rpc("gp_pass_lookup", { p_code: S.code, p_token: token });
+    if (!look || look.status !== "ok") { showResult(look); return; }
+
+    if (S.mode === "food" || S.mode === "refreshments") {
+      if (!S.target) { sounds.warn(); verdict("warn", "Select an item", "Choose a meal or refreshment above first."); return; }
+      const res = await rpc("gp_claim_item", {
+        p_code: S.code, p_pass: look.pass.id, p_module: S.mode, p_item_key: S.target, p_operator: S.gate,
+      });
+      const lbl = itemLabelFor(S.mode, S.target);
+      if (res.status === "ok") {
+        flash("ok"); sounds.ok();
+        verdict("ok", `${esc(res.name)} <span class="sep">· ${esc(lbl)}</span>`, `Collected (#${res.count}) · ${esc(fmtTime(res.claimed_at))}`);
+      } else if (res.status === "duplicate") {
+        flash("dup"); sounds.dup();
+        verdict("dup", `Already collected ${esc(lbl)}`, `${esc(res.name)} · collected at ${esc(fmtTime(res.last_at))}${res.last_operator ? ` (${esc(res.last_operator)})` : ""}`);
+      } else {
+        showResult(res);
+      }
+      return;
+    }
+
+    if (S.mode === "sessions") {
+      if (!S.target) { sounds.warn(); verdict("warn", "Select a session", "Choose a session above first."); return; }
+      const res = await rpc("gp_session_checkin", {
+        p_code: S.code, p_pass: look.pass.id, p_session: S.target, p_operator: S.gate,
+      });
+      if (res.status === "ok") {
+        flash("ok"); sounds.ok();
+        verdict("ok", `${esc(res.name)} <span class="sep">· ${esc(res.session)}</span>`, `Session checked in · ${esc(fmtTime(res.checked_at))}`);
+      } else if (res.status === "duplicate") {
+        flash("dup"); sounds.dup();
+        verdict("dup", `Already checked into ${esc(res.session)}`, `${esc(res.name)} · at ${esc(fmtTime(res.checked_at))}`);
+      } else {
+        showResult(res);
+      }
+    }
   } catch (e) {
     sounds.warn();
     verdict("warn", e.offline ? "No connection" : e.paused ? "Database asleep" : "Couldn't check that pass",
@@ -266,12 +310,50 @@ function leave(msg = "") {
 }
 $("leaveBtn").addEventListener("click", () => leave());
 
+function renderModeBar() {
+  const bar = $("modeBar");
+  const mods = Array.isArray(S.event?.enabled_modules) ? S.event.enabled_modules : ["registration", "checkin"];
+  const extra = mods.filter((m) => m === "food" || m === "refreshments" || m === "sessions");
+  if (!extra.length) { bar.hidden = true; S.mode = "entry"; return; }
+
+  bar.hidden = false;
+  if (!S.mode) S.mode = "entry";
+  const modes = [["entry", "Entry"], ...extra.map((m) => [m, m === "food" ? "Food" : m === "refreshments" ? "Refreshments" : "Sessions"])];
+
+  let targets = [];
+  if (S.mode === "food" || S.mode === "refreshments") {
+    const defaults = S.mode === "food"
+      ? [{ key: "breakfast", label: "Breakfast" }, { key: "lunch", label: "Lunch" }, { key: "dinner", label: "Dinner" }]
+      : [{ key: "snacks", label: "Snacks" }, { key: "tea_coffee", label: "Tea & Coffee" }, { key: "water", label: "Water" }];
+    const cfgItems = S.event?.module_config?.[S.mode]?.items;
+    targets = (Array.isArray(cfgItems) && cfgItems.length ? cfgItems : defaults).map((x) => [x.key, x.label]);
+  } else if (S.mode === "sessions") {
+    targets = (S.event?.sessions || []).map((s) => [s.id, s.title]);
+  }
+  if (targets.length && !targets.some((t) => t[0] === S.target)) S.target = targets[0][0];
+  if (!targets.length) S.target = "";
+
+  bar.innerHTML = `
+    <div class="chips">
+      ${modes.map(([k, lbl]) => `<label class="chip chip-sm"><input type="radio" name="scanMode" value="${k}" ${S.mode === k ? "checked" : ""}><span>${lbl}</span></label>`).join("")}
+    </div>
+    ${S.mode !== "entry" ? (targets.length
+      ? `<select class="select mode-select" id="scanTarget">${targets.map(([k, lbl]) => `<option value="${esc(k)}" ${S.target === k ? "selected" : ""}>${esc(lbl)}</option>`).join("")}</select>`
+      : `<p class="fine" style="margin:0">No ${S.mode} items configured yet.</p>`) : ""}`;
+
+  bar.querySelectorAll('input[name="scanMode"]').forEach((inp) => {
+    inp.addEventListener("change", () => { S.mode = inp.value; S.last.token = null; renderModeBar(); });
+  });
+  bar.querySelector("#scanTarget")?.addEventListener("change", (e) => { S.target = e.target.value; S.last.token = null; });
+}
+
 function showScanner() {
   joinEl.hidden = true; scanEl.hidden = false;
   $("evName").textContent = typo(S.event.name);
   $("gateName").textContent = S.gate;
   document.title = `${S.gate} · ${typo(S.event.name)} · EntryPass`;
   setCounts(S.event.counts);
+  renderModeBar();
   idle();
   loadStats();
   clearInterval(S.statsTimer);
