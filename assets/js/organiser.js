@@ -714,7 +714,9 @@ function rowHtml(state, p) {
         </div>
         <p class="pl-meta">${esc(p.contact || "no email / contact")} · <span class="pl-id">Pass ID: ${esc(pid)}</span></p>
         <div class="pl-manage">
-          ${!p.revoked ? `<button class="btn small danger" type="button" data-revoke="${p.id}">Revoke QR</button>` : ""}
+          ${p.revoked
+            ? `<button class="btn small" type="button" data-restore="${p.id}">Restore QR</button>`
+            : `<button class="btn small danger" type="button" data-revoke="${p.id}">Revoke QR</button>`}
           <button class="btn small danger" type="button" data-delete="${p.id}">${I.trash}Delete Pass</button>
         </div>
       </div>
@@ -793,11 +795,11 @@ function confirmDeletePass(state, p) {
   });
 }
 
-async function revokePass(state, p, btn) {
+async function setPassRevoked(state, p, btn, revoked) {
   btn.disabled = true;
-  const nowIso = new Date().toISOString();
+  const revoked_at = revoked ? new Date().toISOString() : null;
   const { data, error } = await sb.from("gp_passes")
-    .update({ revoked: true, revoked_at: nowIso })
+    .update({ revoked, revoked_at })
     .eq("id", p.id)
     .select("revoked,revoked_at")
     .single();
@@ -806,9 +808,9 @@ async function revokePass(state, p, btn) {
     return toast(error.message, "x");
   }
   p.revoked = !!data?.revoked;
-  p.revoked_at = data?.revoked_at || nowIso;
+  p.revoked_at = data?.revoked_at ?? revoked_at;
   renderStat(state); renderPassTools(state); renderList(state);
-  toast(`QR pass revoked for ${p.name}`);
+  toast(`QR pass ${p.revoked ? "revoked" : "restored"} for ${p.name}`);
 }
 
 function renderList(state) {
@@ -832,7 +834,13 @@ function renderList(state) {
     const rv = e.target.closest("[data-revoke]");
     if (rv) {
       const p = state.passes.find((x) => x.id === rv.dataset.revoke);
-      if (p && !p.revoked) await revokePass(state, p, rv);
+      if (p && !p.revoked) await setPassRevoked(state, p, rv, true);
+      return;
+    }
+    const rs = e.target.closest("[data-restore]");
+    if (rs) {
+      const p = state.passes.find((x) => x.id === rs.dataset.restore);
+      if (p && p.revoked) await setPassRevoked(state, p, rs, false);
       return;
     }
     const dl = e.target.closest("[data-delete]");
