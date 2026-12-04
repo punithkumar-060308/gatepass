@@ -736,3 +736,5 @@ create policy gp_posters_owner_delete on storage.objects
     bucket_id = 'gp-posters'
     and (storage.foldername(name))[1] = (select auth.uid()::text)
   );
+
+notify pgrst, 'reload schema';
