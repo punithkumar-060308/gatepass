@@ -76,10 +76,22 @@ function shape(t) {
     </g>`;
 }
 
+const MOD_LABELS = {
+  registration: "Registration",
+  checkin: "Entry",
+  food: "Food",
+  refreshments: "Refreshments",
+  volunteers: "Volunteers",
+  sessions: "Sessions",
+};
+
 function render(p) {
   const ev = p.event;
   document.title = `${p.name} · ${typo(ev.name)} · EntryPass`;
   const used = !!p.checked_in_at;
+  const mods = Array.isArray(ev.enabled_modules)
+    ? ev.enabled_modules.filter((k) => k !== "volunteers" && MOD_LABELS[k]).map((k) => MOD_LABELS[k])
+    : [];
   view.innerHTML = `
     <div class="ticket-wrap">
       <article class="ticket ${used ? "used" : ""}" aria-label="Entry pass for ${esc(p.name)}">
@@ -91,6 +103,7 @@ function render(p) {
           <p class="t-event ink">${escT(ev.name)}</p>
           <p class="t-when">${esc(fmtWhen(ev.starts_at))}</p>
           ${ev.venue ? `<p class="t-where">${esc(ev.venue)}</p>` : ""}
+          ${mods.length ? `<div class="t-mods" aria-label="Included modules">${mods.map((m) => `<span class="t-mod">${esc(m)}</span>`).join("")}</div>` : ""}
         </div>
         <div class="t-qr">
           ${qrSvg(passUrl(token), { label: `Entry QR for ${p.name}`, ghost: "#FF2FA2" })}

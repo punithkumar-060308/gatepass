@@ -382,6 +382,8 @@ label.row:focus-within { outline: 3px solid var(--pink); outline-offset: 3px; }
 .t-event { font: 700 clamp(34px, 10.6vw, 46px)/.96 var(--f-display); text-transform: uppercase; color: var(--pink-display); margin: 0; overflow-wrap: anywhere; text-wrap: balance; text-shadow: -.022em .02em 0 rgba(37, 99, 235, .35); }
 .t-when { font: 500 20px/1.2 var(--f-display); margin: 10px 0 0; color: var(--ink); }
 .t-where { font: 500 18px/1.2 var(--f-display); margin: 3px 0 0; color: var(--blue-soft); }
+.t-mods { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.t-mod { display: inline-flex; align-items: center; padding: 3px 9px; border-radius: 999px; font: 600 12px/1.1 var(--f-display); letter-spacing: .07em; text-transform: uppercase; background: rgba(37, 99, 235, .14); color: #1A43B4; border: 1px solid rgba(26, 67, 180, .28); }
 .t-qr { position: relative; display: grid; place-items: center; padding: 14px 0 16px; }
 .t-qr svg { width: min(54vw, 214px); height: auto; aspect-ratio: 1; }
 .t-tear { position: relative; height: 0; margin: 0 16px; border-top: 4px dotted var(--pink); }

@@ -227,7 +227,7 @@ as $$
     'name', p.name,
     'revoked', p.revoked,
     'revoked_at', p.revoked_at,
-    'event', json_build_object('name', e.name, 'club', e.club, 'starts_at', e.starts_at, 'venue', e.venue, 'art', e.art, 'poster_url', e.poster_url),
+    'event', json_build_object('name', e.name, 'club', e.club, 'starts_at', e.starts_at, 'venue', e.venue, 'art', e.art, 'poster_url', e.poster_url, 'enabled_modules', e.enabled_modules),
     'checked_in_at', s.scanned_at,
     'gate', s.gate
   )
